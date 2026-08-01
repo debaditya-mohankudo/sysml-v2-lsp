@@ -54,7 +54,7 @@ const server = new McpServer(
             '   The renderMermaidDiagram tool is the ONLY way to display diagrams to the user.\n' +
             '5. After rendering the diagram, reply with ONLY a brief one-sentence summary.\n' +
             '   NEVER show raw JSON, mermaid markup, element counts, participant counts, or semantic notes.\n' +
-            '6. If the user asks "visualise/visualize this file" (or similar), use preview/visualise/visualize/visualiseFile/visualizeFile.\n' +
+            '6. If the user asks "visualise/visualize this file" (or similar), use the "preview" tool.\n' +
             '   Do NOT use getDefinition or getComplexity for these requests.',
     },
 );
@@ -90,7 +90,9 @@ server.registerTool(
         description:
             'Parse and validate a SysML v2 document. Returns both syntax errors and ' +
             'semantic issues (unresolved types, invalid multiplicity, empty enums, ' +
-            'duplicate definitions, unused definitions, naming conventions, missing docs).',
+            'duplicate definitions, unused definitions, naming conventions, missing docs). ' +
+            'Use this when the user asks things like: "validate this", "validate this file", ' +
+            '"validate model", or "run validation".',
         inputSchema: {
             code: z.string().describe('The SysML v2 source code to validate'),
             uri: z.string().optional().describe('A URI/name to identify this document'),
@@ -120,45 +122,6 @@ server.registerTool(
     },
     async ({ uri, code }) => ({
         content: [{ type: 'text' as const, text: JSON.stringify(handleGetDiagnostics(ctx, uri, code), null, 2) }],
-    }),
-);
-
-// Natural-language alias to improve tool resolution for prompts like
-// "get diagnostics for this file".
-server.registerTool(
-    'diagnostics',
-    {
-        title: 'Diagnostics For File',
-        description:
-            'Alias of getDiagnostics. Use this for natural-language requests such as ' +
-            '"get diagnostics", "diagnostics for this file", "check this file", ' +
-            'or "what errors are in this model".',
-        inputSchema: {
-            uri: z.string().optional().describe('The URI of the document to diagnose (defaults to "untitled.sysml")'),
-            code: z.string().optional().describe('SysML source code to parse before running diagnostics'),
-        },
-    },
-    async ({ uri, code }) => ({
-        content: [{ type: 'text' as const, text: JSON.stringify(handleGetDiagnostics(ctx, uri, code), null, 2) }],
-    }),
-);
-
-// Natural-language alias to improve tool resolution for prompts like
-// "validate this file" while preserving validate's richer output.
-server.registerTool(
-    'validateFile',
-    {
-        title: 'Validate This File',
-        description:
-            'Alias of validate. Use this when the user says "validate this file", ' +
-            '"validate model", or "run validation".',
-        inputSchema: {
-            code: z.string().describe('The SysML v2 source code to validate'),
-            uri: z.string().optional().describe('A URI/name to identify this document'),
-        },
-    },
-    async ({ code, uri }) => ({
-        content: [{ type: 'text' as const, text: JSON.stringify(handleValidate(ctx, code, uri), null, 2) }],
     }),
 );
 
@@ -403,7 +366,10 @@ server.registerTool(
         description:
             'Parse SysML v2 code and generate a Mermaid diagram. ' +
             'Use this when the user asks things like: "visualise this", "visualize this", ' +
-            '"show me the diagram", or "preview this model". ' +
+            '"visualise this file", "visualize this file", "show me the diagram", ' +
+            '"draw this model", or "preview this model". If `code` is omitted, the server ' +
+            'uses the most recently parsed document in the session, so this also covers ' +
+            'no-argument requests like "preview this file". ' +
             'Supports General, Activity, State, Sequence, Use Case, and Interconnection views — ' +
             'the best type is auto-detected from the code, or you can specify one. ' +
             'Optionally provide original code to see a diff of what changed.\n\n' +
@@ -414,135 +380,6 @@ server.registerTool(
         inputSchema: previewInputSchema,
     },
     async ({ code, originalCode, diagramType, focus, uri }) => buildPreviewToolResponse({ code, originalCode, diagramType, focus, uri }),
-);
-
-// Primary no-arg tool for prompts like "visualise this file".
-server.registerTool(
-    'visualiseThisFile',
-    {
-        title: 'Visualise This File (Primary)',
-        description:
-            'PRIMARY visualization intent tool. Use this when the user says ' +
-            '"visualise this file", "show diagram for this file", or "preview this file". ' +
-            'This tool uses the most recently parsed document in the current MCP session.',
-        inputSchema: {
-            diagramType: z.enum(['general', 'activity', 'state', 'sequence', 'interconnection', 'usecase']).optional().describe('Optional diagram type override.'),
-            focus: z.string().optional().describe('Optional element name to focus the diagram on.'),
-        },
-    },
-    async ({ diagramType, focus }) =>
-        buildPreviewToolResponse({ diagramType, focus }),
-);
-
-// US spelling variant.
-server.registerTool(
-    'visualizeThisFile',
-    {
-        title: 'Visualize This File (Primary)',
-        description:
-            'PRIMARY visualization intent tool. Use this when the user says ' +
-            '"visualize this file", "show diagram for this file", or "preview this file". ' +
-            'This tool uses the most recently parsed document in the current MCP session.',
-        inputSchema: {
-            diagramType: z.enum(['general', 'activity', 'state', 'sequence', 'interconnection', 'usecase']).optional().describe('Optional diagram type override.'),
-            focus: z.string().optional().describe('Optional element name to focus the diagram on.'),
-        },
-    },
-    async ({ diagramType, focus }) =>
-        buildPreviewToolResponse({ diagramType, focus }),
-);
-
-// Hyphenated aliases to better match natural language phrasing.
-server.registerTool(
-    'visualise-this-file',
-    {
-        title: 'Visualise This File',
-        description:
-            'Primary visualization tool for prompts like "visualise this file".',
-        inputSchema: {
-            diagramType: z.enum(['general', 'activity', 'state', 'sequence', 'interconnection', 'usecase']).optional().describe('Optional diagram type override.'),
-            focus: z.string().optional().describe('Optional element name to focus the diagram on.'),
-        },
-    },
-    async ({ diagramType, focus }) =>
-        buildPreviewToolResponse({ diagramType, focus }),
-);
-
-server.registerTool(
-    'visualize-this-file',
-    {
-        title: 'Visualize This File',
-        description:
-            'Primary visualization tool for prompts like "visualize this file".',
-        inputSchema: {
-            diagramType: z.enum(['general', 'activity', 'state', 'sequence', 'interconnection', 'usecase']).optional().describe('Optional diagram type override.'),
-            focus: z.string().optional().describe('Optional element name to focus the diagram on.'),
-        },
-    },
-    async ({ diagramType, focus }) =>
-        buildPreviewToolResponse({ diagramType, focus }),
-);
-
-server.registerTool(
-    'visualise',
-    {
-        title: 'Visualise SysML Model',
-        description:
-            'Alias of preview. Use when the user says "visualise this", "show diagram", ' +
-            'or "draw this model".',
-        inputSchema: previewInputSchema,
-    },
-    async ({ code, originalCode, diagramType, focus, uri }) => buildPreviewToolResponse({ code, originalCode, diagramType, focus, uri }),
-);
-
-server.registerTool(
-    'visualize',
-    {
-        title: 'Visualize SysML Model',
-        description:
-            'Alias of preview. Use when the user says "visualize this", "show diagram", ' +
-            'or "draw this model".',
-        inputSchema: previewInputSchema,
-    },
-    async ({ code, originalCode, diagramType, focus, uri }) => buildPreviewToolResponse({ code, originalCode, diagramType, focus, uri }),
-);
-
-server.registerTool(
-    'visualiseFile',
-    {
-        title: 'Visualise This File',
-        description:
-            'File-oriented alias of preview. Use this for prompts like "visualise this file". ' +
-            'Accepts a URI and uses cached session content when code is not provided.',
-        inputSchema: {
-            uri: z.string().optional().describe('Document URI to visualise. If omitted, uses the most recently parsed document in session.'),
-            code: z.string().optional().describe('Optional SysML source code. If provided, it takes precedence.'),
-            originalCode: z.string().optional().describe('Optional original SysML code to compare against.'),
-            diagramType: z.enum(['general', 'activity', 'state', 'sequence', 'interconnection', 'usecase']).optional().describe('Optional diagram type override.'),
-            focus: z.string().optional().describe('Optional element name to focus the diagram on.'),
-        },
-    },
-    async ({ uri, code, originalCode, diagramType, focus }) =>
-        buildPreviewToolResponse({ uri, code, originalCode, diagramType, focus }),
-);
-
-server.registerTool(
-    'visualizeFile',
-    {
-        title: 'Visualize This File',
-        description:
-            'File-oriented alias of preview. Use this for prompts like "visualize this file". ' +
-            'Accepts a URI and uses cached session content when code is not provided.',
-        inputSchema: {
-            uri: z.string().optional().describe('Document URI to visualize. If omitted, uses the most recently parsed document in session.'),
-            code: z.string().optional().describe('Optional SysML source code. If provided, it takes precedence.'),
-            originalCode: z.string().optional().describe('Optional original SysML code to compare against.'),
-            diagramType: z.enum(['general', 'activity', 'state', 'sequence', 'interconnection', 'usecase']).optional().describe('Optional diagram type override.'),
-            focus: z.string().optional().describe('Optional element name to focus the diagram on.'),
-        },
-    },
-    async ({ uri, code, originalCode, diagramType, focus }) =>
-        buildPreviewToolResponse({ uri, code, originalCode, diagramType, focus }),
 );
 
 // ---------------------------------------------------------------------------
